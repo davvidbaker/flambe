@@ -34,11 +34,12 @@ function connectionWarning(event) {
   return event === 'Stop' || event === 'Interrupt' ? {systemMessage: text} : context(event, text);
 }
 
-// Only recognise a standalone CLI invocation. A mixed shell script still counts
-// as work, even if it happens to contain a tracking command.
+// Permit a directory change before the CLI, but no other mixed shell work.
 function trackingCommand(input) {
-  const command = input?.tool_input?.command ?? input?.tool_input?.cmd;
-  if (typeof command !== 'string' || /[\n;&|]/.test(command)) return null;
+  let command = input?.tool_input?.command ?? input?.tool_input?.cmd;
+  if (typeof command !== 'string') return null;
+  command = command.trim().replace(/^cd\s+(?:"[^"\n;&|]*"|'[^'\n;&|]*'|[^\s\n;&|]+)\s*&&\s*/, '');
+  if (/[\n;&|]/.test(command)) return null;
   const match = command.trim().match(/^(?:(?:[A-Z_][A-Z_0-9]*=(?:"[^"]*"|'[^']*'|[^\s]+))\s+)*(?:flambe(?:\.cmd)?|(?:"[^"]*node(?:\.exe)?"|[^\s]*node(?:\.exe)?)\s+(?:"[^"]*flambe\.mjs"|[^\s]*flambe\.mjs))\s+(start|end|suspend|resume|resurrect|plan|message|decide|status|ping|whoami)\b/);
   return match?.[1] ?? null;
 }
@@ -47,7 +48,13 @@ function succeeded(response) {
   if (typeof response === 'string') {
     try { return succeeded(JSON.parse(response)); } catch { return false; }
   }
-  return response?.exit_code === 0 || response?.exitCode === 0;
+  if (!response || typeof response !== 'object' || response.interrupted || response.is_error || response.error) return false;
+  const codes = ['exit_code', 'exitCode'].filter(key => Object.hasOwn(response, key));
+  if (codes.length) return codes.every(key => response[key] === 0);
+  // Claude Bash returns output fields rather than an exit code. Do not treat an
+  // arbitrary empty tool response as proof of a successful tracking write.
+  return typeof response.stdout === 'string' && typeof response.stderr === 'string'
+    && response.interrupted === false;
 }
 
 function ownActivities(state, agentId) {

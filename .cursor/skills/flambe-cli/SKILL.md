@@ -22,6 +22,14 @@ reported by both parent and subagent. Record observed and estimated times
 with their basis. Identify coverage gaps and inaccessible subagent branches.
 Keep full transcripts and tool logs in the harness.
 
+Audit the enclosing effort as well as its leaves. When evidence shows a missing
+parent goal, propose its historical start before reparenting existing activities
+under it in the same repair. Preserve existing event IDs and phases. Keep that
+parent running if overall acceptance criteria or verification remain outstanding;
+a completed child or a turn ending is not evidence that the effort is complete.
+Do not invent a parent without evidence. Verify the returned active stack before
+continuing, and confirm the whole effort's outcome before ending its parent.
+
 If the selected instance supports reconciliation, submit the whole repair
 as one proposal against its trace version. Refresh the baseline and reassess
 after a stale-version response. Report applied changes, estimates, and gaps.

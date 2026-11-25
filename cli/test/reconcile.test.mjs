@@ -149,3 +149,28 @@ test('reviewed placement is audited and still checked against the historical bou
   assert.equal(result.conflicts[0].code, 'ACTIVITY_PLACEMENT_UNVERIFIED');
   assert.equal(result.applied[1].after.activity.parent_id, result.applied[0].activity_id);
 });
+
+test('a retroactive enclosing effort stays active after its existing child has finished', t => {
+  const { trace, reconcile } = fixture(t);
+  const child = change(trace(), {name: 'Implement fix'});
+  child.events.push({phase: 'E', timestamp_ms: 2000, timing: 'observed', basis: 'Implementation finished'});
+  const first = reconcile({repair_id: 'child-only', trace_version: reconcile().json.data.trace_version,
+    changes: [child]}).json.data;
+  assert.equal(first.active_stack.length, 0);
+  const original = first.applied[0];
+  const enclosing = change(trace(), {ref: 'effort', name: 'Deliver verified fix'});
+  enclosing.events[0].timestamp_ms = 900;
+  const repairedChild = change(trace(), {activity_id: original.activity_id, parent_ref: 'effort',
+    events: original.after.events.map(event => ({phase: event.phase, timestamp_ms: event.timestamp_ms,
+      event_id: event.id, timing: 'observed', basis: 'Existing implementation history'}))});
+  const proposal = {repair_id: 'restore-effort', trace_version: first.trace_version,
+    changes: [enclosing, repairedChild]};
+  const result = reconcile(proposal).json.data;
+  assert.deepEqual(result.conflicts, []);
+  assert.equal(result.active_stack.length, 1);
+  assert.equal(result.active_stack[0].id, result.applied[0].activity_id);
+  assert.equal(result.applied[1].after.activity.parent_id, result.active_stack[0].id);
+  assert.deepEqual(result.applied[1].after.events, original.after.events);
+  assert.equal(reconcile(proposal).json.data.replayed, true);
+  assert.equal(trace().events.length, 3);
+});

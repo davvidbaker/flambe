@@ -172,6 +172,14 @@ earlier in the same proposal. Delegated changes may specify `agent_id` and a `se
 is nested under the caller's work. Existing activities outside that tree
 require the owning agent to submit the correction.
 
+A repair can insert a missing enclosing effort above existing activities: list
+its historical start first, then list existing children with `parent_ref` set
+to the new effort's `ref`. Preserve their recorded event IDs and phases. Leave
+the enclosing effort open when verification or other acceptance criteria remain,
+even if the implementation child has ended. Confirm the returned active stack
+contains that effort before continuing; close it only after verifying the whole
+outcome. Historical timing and the missing goal must be supported by evidence.
+
 The response includes before and after records, deferred conflicts, and the
 restored active stack. A stale version requires a fresh audit against the
 updated history. An identical replay of a committed proposal returns its receipt.

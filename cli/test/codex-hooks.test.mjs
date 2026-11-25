@@ -289,3 +289,39 @@ test('real CLI hook entrypoint resolves the project env from a nested cwd and ve
   assert.equal(trace.events.filter(event => ['E','J','V'].includes(event.phase)).length, 1);
   assert.equal(providerCalls, 0);
 });
+
+test('Claude output acknowledges tracking, including a leading directory change', async t => {
+  for (const command of ['flambe end 536 done', 'cd "/project with spaces" && flambe end 536 done']) {
+    const h = harness(t);
+    h.activities([h.own()]);
+    await h.run('UserPromptSubmit', {turn_id: undefined});
+    for (let i = 0; i < 3; i++) await h.run('PreToolUse', {turn_id: undefined, tool_name: 'Edit'});
+    await h.run('PostToolUse', {turn_id: undefined, tool_name: 'Bash', tool_input: {command},
+      tool_response: {stdout: 'ended 536', stderr: '', interrupted: false, isImage: false}});
+    assert.deepEqual(await h.run('Stop', {turn_id: undefined}), {});
+  }
+});
+
+test('interrupted, erroneous, and unknown Claude results never acknowledge tracking', async t => {
+  const output = {stdout: '', stderr: '', interrupted: false};
+  for (const response of [{}, {...output, interrupted: true}, {...output, is_error: true},
+    {...output, error: 'failed'}, {...output, exit_code: 1}, {...output, exitCode: 1}]) {
+    const h = harness(t);
+    h.activities([h.own()]);
+    await h.run('UserPromptSubmit');
+    await h.run('PreToolUse', {tool_name: 'Edit'});
+    await h.run('PostToolUse', {tool_name: 'Bash', tool_input: {command: 'flambe end 1'}, tool_response: response});
+    assert.equal((await h.run('Stop')).decision, 'block');
+  }
+});
+
+test('a directory change cannot conceal mixed work after tracking', async t => {
+  const h = harness(t);
+  h.activities([h.own()]);
+  await h.run('UserPromptSubmit');
+  await h.run('PreToolUse', {tool_name: 'Edit'});
+  await h.run('PostToolUse', {tool_name: 'Bash',
+    tool_input: {command: 'cd /project && flambe end 1 && npm test'},
+    tool_response: {stdout: '', stderr: '', interrupted: false}});
+  assert.equal((await h.run('Stop')).decision, 'block');
+});

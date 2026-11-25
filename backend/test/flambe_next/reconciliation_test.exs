@@ -148,4 +148,74 @@ defmodule FlambeNext.ReconciliationTest do
 
     assert [%{code: "ACTIVITY_PLACEMENT_UNVERIFIED"}] = result.conflicts
   end
+
+  test "retroactive enclosing effort remains open above completed implementation" do
+    {:ok, user} = Accounts.create_user(%{name: "Enclosing User", username: "enclosing-user"})
+    {:ok, trace} = Traces.create_trace(user, %{name: "Enclosing trace"})
+    [thread] = Traces.get_trace!(trace.id).threads
+    agent = %{id: "enclosing-agent", name: "Enclosing Agent"}
+    {:ok, %{trace_version: version}} = Reconciliation.version(user, trace.id)
+
+    event = fn phase, at ->
+      %{
+        "phase" => phase,
+        "timestamp_ms" => at,
+        "timing" => "observed",
+        "basis" => "Session evidence"
+      }
+    end
+
+    child = %{
+      "ref" => "child",
+      "name" => "Implement fix",
+      "thread_id" => thread.id,
+      "reason" => "Observed implementation",
+      "events" => [event.("B", 1000), event.("E", 2000)]
+    }
+
+    assert {:ok, first} =
+             Reconciliation.apply(user, trace.id, agent, %{
+               "repair_id" => "child-only",
+               "trace_version" => version,
+               "changes" => [child]
+             })
+
+    assert first.active_stack == []
+    [original] = first.applied
+
+    repaired =
+      child
+      |> Map.put("activity_id", original.activity_id)
+      |> Map.put("parent_ref", "effort")
+      |> Map.put(
+        "events",
+        Enum.map(original.after.events, fn recorded ->
+          Map.put(event.(recorded.phase, recorded.timestamp_ms), "event_id", recorded.id)
+        end)
+      )
+
+    parent = %{
+      "ref" => "effort",
+      "name" => "Deliver verified fix",
+      "thread_id" => thread.id,
+      "reason" => "Overall effort still needs verification",
+      "events" => [event.("B", 900)]
+    }
+
+    proposal = %{
+      "repair_id" => "restore-effort",
+      "trace_version" => first.trace_version,
+      "changes" => [parent, repaired]
+    }
+
+    assert {:ok, result} = Reconciliation.apply(user, trace.id, agent, proposal)
+    assert result.conflicts == []
+    assert [%{id: parent_id}] = result.active_stack
+
+    assert [_, %{after: %{activity: %{parent_id: ^parent_id}, events: preserved}}] =
+             result.applied
+
+    assert preserved == original.after.events
+    assert {:ok, %{"replayed" => true}} = Reconciliation.apply(user, trace.id, agent, proposal)
+  end
 end
