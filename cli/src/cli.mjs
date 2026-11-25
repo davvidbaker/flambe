@@ -182,6 +182,7 @@ function parseStatus(args) {
   }
 
   if (activeOnly && suspendedOnly) throw new Error('--active and --suspended cannot be used together');
+  if (includeUnstarted && (activeOnly || suspendedOnly)) throw new Error('--unstarted cannot be combined with --active or --suspended');
   return { activeOnly, suspendedOnly, includeUnstarted, json };
 }
 
@@ -525,7 +526,7 @@ export async function run(argv, { env = process.env, stdout = process.stdout, st
     const status = await flambe.status({
       activeOnly,
       suspendedOnly,
-      ...(includeUnstarted ? { includeUnstarted } : {}),
+      ...(includeUnstarted ? { unstartedOnly: true } : {}),
     });
 
     if (json) {

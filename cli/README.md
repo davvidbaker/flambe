@@ -183,3 +183,8 @@ outcome. Historical timing and the missing goal must be supported by evidence.
 The response includes before and after records, deferred conflicts, and the
 restored active stack. A stale version requires a fresh audit against the
 updated history. An identical replay of a committed proposal returns its receipt.
+
+`flambe status --unstarted --json` returns only planned and limbo activities,
+excluding running and ended history. It cannot be combined with `--active` or
+`--suspended`. The command API accepts `unstarted_only: true`;
+`include_unstarted: true` retains its inclusive behavior for existing callers.

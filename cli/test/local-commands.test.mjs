@@ -187,3 +187,15 @@ test('resurrection preserves completed history, activity identity, and closed ch
   const after = store.getTrace(1, traceId);
   assert.deepEqual(after.events.slice(0, -1), before.events);
 });
+
+test('unstarted-only status excludes running and ended history without changing inclusive status', t => {
+  const {call, start} = fixture(t);
+  const ended = start('Finished work');
+  call('end', {activity_id: ended.activity_id});
+  start('Running work');
+  const planned = call('plan', {name: 'Pending work'});
+  const only = call('status', {unstarted_only: true}).state;
+  assert.deepEqual(only.activities.map(a => a.id), [planned.activity_id]);
+  assert.equal(only.activities[0].status, 'unstarted');
+  assert.equal(call('status', {include_unstarted: true}).state.activities.length, 3);
+});

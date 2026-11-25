@@ -404,7 +404,8 @@ defmodule FlambeNext.AgentCommands do
   defp included?(event, filters, latest, activities) do
     status = effective_status(event.activity, event.phase, latest, activities)
 
-    (is_nil(filters.thread_id) or event.activity.thread_id == filters.thread_id) and
+    not Map.get(filters, :unstarted_only, false) and
+      (is_nil(filters.thread_id) or event.activity.thread_id == filters.thread_id) and
       (not filters.active_only or status == "running") and
       (not filters.suspended_only or status in ~w(suspended parent_suspended))
   end
@@ -556,16 +557,19 @@ defmodule FlambeNext.AgentCommands do
     with {:ok, active} <- boolean(attrs["active_only"], false, "active_only"),
          {:ok, suspended} <- boolean(attrs["suspended_only"], false, "suspended_only"),
          {:ok, thread_id} <- optional_thread_id(user, trace, attrs["thread_id"]),
+         {:ok, unstarted_only} <- boolean(attrs["unstarted_only"], false, "unstarted_only"),
          {:ok, include_unstarted} <-
            boolean(attrs["include_unstarted"], false, "include_unstarted") do
-      if active and suspended do
-        {:error, {:invalid_input, "active_only and suspended_only cannot both be true"}}
+      if (active and suspended) or (unstarted_only and (active or suspended)) do
+        {:error,
+         {:invalid_input, "active_only, suspended_only and unstarted_only are mutually exclusive"}}
       else
         {:ok,
          %{
            active_only: active,
            suspended_only: suspended,
-           include_unstarted: include_unstarted,
+           include_unstarted: include_unstarted or unstarted_only,
+           unstarted_only: unstarted_only,
            thread_id: thread_id
          }}
       end

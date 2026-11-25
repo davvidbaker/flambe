@@ -317,17 +317,22 @@ export class FlambeClient {
     return result.activity_id;
   }
 
-  async status({ activeOnly = false, suspendedOnly = false, includeUnstarted = false } = {}) {
+  async status({ activeOnly = false, suspendedOnly = false, includeUnstarted = false, unstartedOnly = false } = {}) {
     if (activeOnly && suspendedOnly) throw new Error('--active and --suspended cannot be used together');
+    if (unstartedOnly && (activeOnly || suspendedOnly)) throw new Error('unstartedOnly cannot be combined with activeOnly or suspendedOnly');
     if (await this.supportsAgentCommands()) {
       const result = await this.agentCommand('status', {
         ...this.commandIdentity(),
         active_only: activeOnly,
         suspended_only: suspendedOnly,
-        ...(includeUnstarted ? { include_unstarted: true } : {}),
+        ...(includeUnstarted || unstartedOnly ? { include_unstarted: true } : {}),
+        ...(unstartedOnly ? { unstarted_only: true } : {}),
       });
-      return result.state;
+      return unstartedOnly
+        ? { ...result.state, activities: result.state.activities.filter(activity => activity.status === 'unstarted') }
+        : result.state;
     }
+    if (unstartedOnly) throw new Error('Unstarted status requires agent-command support on the server');
     const trace = await this.getTrace();
     return this.statusFromTrace(trace, { activeOnly, suspendedOnly });
   }

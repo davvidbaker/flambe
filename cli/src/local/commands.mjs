@@ -87,6 +87,7 @@ export function commandState(trace, filters = {}) {
     trace: { id: trace.id, name: trace.name },
     threads: threads.filter(t => !filters.thread_id || t.id === filters.thread_id),
     activities: activities.filter(a => (!filters.thread_id || a.threadId === filters.thread_id)
+      && !filters.unstarted_only
       && (!filters.active_only || a.status === 'running')
       && (!filters.suspended_only || ['suspended', 'parent_suspended'].includes(a.status))),
   };
@@ -110,7 +111,9 @@ export function executeCommand(store, userId, command, attrs, headerAgent = null
   const filters = { thread_id: threadId,
     active_only: bool(attrs.active_only, 'active_only'),
     suspended_only: bool(attrs.suspended_only, 'suspended_only'),
-    include_unstarted: bool(attrs.include_unstarted, 'include_unstarted') };
+    include_unstarted: bool(attrs.include_unstarted, 'include_unstarted') || attrs.unstarted_only === true,
+    unstarted_only: bool(attrs.unstarted_only, 'unstarted_only') };
+  if (filters.unstarted_only && (filters.active_only || filters.suspended_only)) invalid('unstarted_only cannot be combined with active_only or suspended_only');
   if (filters.active_only && filters.suspended_only) invalid('active_only and suspended_only cannot both be true');
   const result = { direction: null, reply: null, actions_applied: [], rules_fired: [], closed_descendants: [] };
   const structuralReview = !modelReviewAvailable ? { type: 'skipped', reason: 'model_unavailable' }

@@ -641,4 +641,23 @@ defmodule FlambeNext.AgentCommandsTest do
       "timestamp" => timestamp
     })
   end
+
+  test "unstarted-only status excludes running and ended history", %{user: user, trace: trace} do
+    args = %{"trace_id" => trace.id, "agent_id" => "status-agent"}
+    {:ok, finished} = AgentCommands.execute(user, "start", Map.put(args, "name", "Finished"))
+
+    {:ok, _} =
+      AgentCommands.execute(user, "end", Map.put(args, "activity_id", finished.activity_id))
+
+    {:ok, _} = AgentCommands.execute(user, "start", Map.put(args, "name", "Running"))
+    {:ok, planned} = AgentCommands.execute(user, "plan", Map.put(args, "name", "Pending"))
+    {:ok, result} = AgentCommands.execute(user, "status", Map.put(args, "unstarted_only", true))
+    assert [%{id: id, status: "unstarted"}] = result.state.activities
+    assert id == planned.activity_id
+
+    {:ok, inclusive} =
+      AgentCommands.execute(user, "status", Map.put(args, "include_unstarted", true))
+
+    assert length(inclusive.state.activities) == 3
+  end
 end

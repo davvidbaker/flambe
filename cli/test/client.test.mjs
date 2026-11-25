@@ -1591,3 +1591,26 @@ test('resurrection falls back to X events on servers without the new command', a
   assert.equal(requests[0][1].activity_id, 1046);
   assert.equal(requests[0][1].event.phase, 'X');
 });
+
+test('CLI unstarted status requests only pending work', async () => {
+  let received;
+  await run(['status', '--unstarted', '--json'], {stdout: {write() {}}, client: {
+    async flushQueue() {},
+    async status(options) {received = options; return {activities: []};},
+  }});
+  assert.deepEqual(received, {activeOnly: false, suspendedOnly: false, unstartedOnly: true});
+  await assert.rejects(run(['status', '--unstarted', '--active'], {client: {async flushQueue() {}}}), /cannot be combined/);
+});
+
+test('unstarted-only status sends a server filter and trims older server responses', async () => {
+  let args;
+  const client = new FlambeClient({baseUrl: 'http://flambe.test', token: 'test', traceId: 1,
+    fetchImpl: async (_url, options = {}) => {
+      if (options.method === 'GET') return jsonResponse({data: {version: 1, commands: HOSTED_COMMANDS}});
+      args = JSON.parse(options.body).arguments;
+      return jsonResponse({data: {state: {activities: [{id: 1, status: 'ended'}, {id: 2, status: 'unstarted'}]}}});
+    }});
+  assert.deepEqual((await client.status({unstartedOnly: true})).activities, [{id: 2, status: 'unstarted'}]);
+  assert.equal(args.unstarted_only, true);
+  assert.equal(args.include_unstarted, true);
+});
